@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Eric — Builds</title>
+<meta name="claude:search" content="Eric Yuan's portfolio: a tilting 3D ESP32 circuit board where each part opens a section on his projects, hackathons, about and contact.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a maker showing what he built, direct and a bit playful
+   IDEA: the site is a PCB; the project list is its bill of materials (3D board and header strip are blue mask)
+   PICTURE: a wide board strip under the name, traces route in and a red LED lights
+   COLOUR and TYPE: white mask, black silkscreen, ENIG gold, LED red; Chakra Petch + Figtree
+   LAYOUT: board only; the BOM/wins/about/github/contact sections exist only as window content */
+:root{color-scheme:light;--mask:#f3f5f1;--mask2:#e6eae3;--trace:#d6dbd2;--ink:#1c1f1c;--soft:#4c524b;--gold:#c08a22;--red:#e0302b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--mask);color:var(--ink);font:17px/1.6 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Chakra Petch",sans-serif;line-height:1.05;text-wrap:balance;margin:0}
+a{color:var(--ink);text-decoration-color:var(--gold);text-decoration-thickness:2px;text-underline-offset:3px}
+a:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+.band{padding:clamp(36px,5vw,72px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+html{scroll-padding-top:16px;scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+body.intro{overflow:hidden;height:100vh}
+#site{display:none;position:relative;z-index:30;background:var(--mask)}body.flat #site{display:block}
+#pre{position:fixed;inset:0;z-index:100;pointer-events:none}#pre.done{display:none}
+#pre .lid{position:absolute;left:-10vw;right:-10vw;height:78vh;background:#000}
+#pre .lid.t{top:0;border-radius:0 0 50% 50%/0 0 26vh 26vh;transition:transform .95s cubic-bezier(.62,0,.92,.38)}
+#pre .lid.b{bottom:0;border-radius:50% 50% 0 0/26vh 26vh 0 0;transition:transform .95s cubic-bezier(.62,0,.92,.38) .05s}
+#pre.open .lid.t{transform:translateY(-118%)}#pre.open .lid.b{transform:translateY(75%)}
+#pre .ld{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:10px;transition:opacity .45s}
+#pre.fade .ld{opacity:0}
+.ldbar{width:min(240px,60vw);height:2px;background:#ffffff1f;overflow:hidden;border-radius:2px}
+.ldbar i{display:block;height:100%;width:0;background:#e9ece6;transition:width .2s}
+#ldtxt{font:500 12px "Chakra Petch",sans-serif;color:#8d928a;letter-spacing:.04em}
+
+body.intro #site{visibility:hidden}
+/* board hub: drag around, click a part, a spark runs down its trace and flashes you into that section */
+#board{position:fixed;inset:0;z-index:40;background:#1b1d1f;overflow:hidden;touch-action:none;cursor:grab;display:none;user-select:none;-webkit-user-select:none}
+#board.on{display:block}#board.grab{cursor:grabbing}
+#board{perspective:1400px}
+#tilt{position:absolute;inset:0;transform-style:preserve-3d;will-change:transform}
+#world{position:absolute;left:0;top:0;width:2400px;height:1500px;transform-origin:0 0;transform-style:preserve-3d;will-change:transform}
+#world svg{position:absolute;inset:0;display:block;width:100%;height:100%;overflow:visible}
+#bodies{transform:translateZ(12px)}#parts{transform:translateZ(42px)}
+.slab{position:absolute;left:10px;top:10px;width:2380px;height:1480px;border-radius:40px}
+.shadow{background:#000;opacity:.6;filter:blur(46px);transform:translateZ(-140px) translateY(70px) scale(.98)}
+#bveil{position:absolute;inset:0;background:#050506;opacity:0;pointer-events:none}
+.bbar{position:absolute;left:0;right:0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px;padding:14px max(3vw,14px);pointer-events:none;color:#e9ece6;font:600 15px Figtree,sans-serif}
+.bbar>*{pointer-events:auto}.bbar>b,.bbar>span:first-child{background:#1b1d1fe6;color:#e9ece6;padding:8px 14px;border-radius:6px}.bbar.t{top:0}.bbar.b{bottom:0;color:#b9beb5;font-weight:400}
+.bbar b{font:700 18px "Chakra Petch",sans-serif}
+.bbtn{min-height:44px;padding:0 16px;border-radius:6px;border:1px solid #ffffff4d;background:#1b1d1f;color:#e9ece6;font:600 15px Figtree,sans-serif;cursor:pointer}
+.bbtn:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+.zoom{display:flex;gap:8px}.zoom .bbtn{width:44px;padding:0;font-size:20px}
+.node{cursor:pointer;outline:none;}.node .hit{fill:transparent;stroke:transparent}
+.node:hover .lbl,.node:focus-visible .lbl{fill:var(--red)}
+.node:focus-visible .hit{stroke:var(--red);stroke-width:.15;stroke-dasharray:.6 .4}
+.node.hot .pad{fill:#fff6d8}
+.pulse{fill:none;stroke:#fffbe8;stroke-width:.55;stroke-linecap:round;stroke-linejoin:round}
+.pulse.core{stroke:#7fd4ff;stroke-width:.2}
+#flash{position:fixed;inset:0;z-index:60;background:#fff;opacity:0;pointer-events:none}
+#pcb3d{position:absolute;inset:0;width:100%;height:100%;display:block}
+#plabels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#board.hovering{cursor:pointer}
+.plab{position:absolute;left:0;top:0;pointer-events:auto;display:flex;flex-direction:column;gap:2px;padding:6px 8px;border:0;background:none;cursor:pointer;color:#f2f4f0;text-decoration:none;text-align:left;font:inherit;white-space:nowrap}
+.plab.start{translate:0 -100%}.plab.middle{translate:-50% -100%;align-items:center;text-align:center}.plab.end{translate:-100% -100%;align-items:flex-end;text-align:right}
+.pl1{font:700 clamp(15px,1.7vw,24px)/1.05 "Chakra Petch",sans-serif}.pl1 b{color:#f3c867;font-size:.62em}
+.pl2{font:500 clamp(11px,.95vw,14px)/1.2 "Chakra Petch",sans-serif;color:#cdd9e8}
+.plab:hover .pl1,.plab.hot .pl1,.plab:focus-visible .pl1{color:#f3c867}.plab:focus-visible{outline:3px solid #f3c867;outline-offset:2px;border-radius:6px}
+#sect{position:fixed;inset:0;z-index:55;display:none;background:#03132f}#sect.on{display:block}
+#circ{position:absolute;inset:0;display:block}
+.win{position:absolute;left:50%;top:50%;width:min(1120px,calc(100vw - 32px));height:min(86vh,940px);display:flex;flex-direction:column;background:var(--mask);border-radius:12px;overflow:hidden;
+ box-shadow:0 0 0 1px #0b1a33,0 30px 80px #000c;transform:translate(-50%,-50%) scale(.8);opacity:0;transition:transform .5s cubic-bezier(.2,.8,.2,1),opacity .3s}
+.win.in{transform:translate(-50%,-50%) scale(1);opacity:1}
+.wbar{display:flex;align-items:center;gap:12px;padding:8px 10px 8px 18px;background:#0b1a33;color:#e8f2ff;flex:none}
+.wref{font:700 14px "Chakra Petch",sans-serif;color:#7fd4ff;border:1px solid #7fd4ff66;border-radius:6px;padding:2px 8px}
+#wtitle{font:700 18px "Chakra Petch",sans-serif;margin-right:auto}
+.wclose{min-height:44px;padding:0 16px;border-radius:6px;border:1px solid #ffffff40;background:none;color:#e8f2ff;font:600 15px Figtree,sans-serif;cursor:pointer}
+.wclose:focus-visible{outline:3px solid #7fd4ff;outline-offset:2px}
+.wbody{flex:1;overflow:auto;overscroll-behavior:contain}
+@media(max-width:600px){.win{height:calc(100vh - 24px);border-radius:10px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body class="intro">
+<div id="pre" aria-live="polite"><div class="lid t"></div><div class="lid b"></div>
+ <div class="ld"><div class="ldbar"><i id="ldfill"></i></div><span id="ldtxt">0%</span></div></div>
+<div id="board" aria-label="Site map drawn as a circuit board">
+ <canvas id="pcb3d"></canvas><div id="plabels"></div>
+ <div id="bveil"></div>
+ <div class="bbar t"><b>ERIC-01</b></div>
+ <div class="bbar b"><span>Drag to look around and click a part to jump into it.</span><span class="zoom"><button class="bbtn" id="zout" type="button" aria-label="Zoom out">−</button><button class="bbtn" id="zin" type="button" aria-label="Zoom in">+</button></span></div>
+</div>
+<div id="flash"></div>
+<div id="sect" aria-hidden="true"><canvas id="circ"></canvas>
+ <div class="win" role="dialog" aria-modal="true" aria-labelledby="wtitle"><div class="wbar"><span class="wref"></span><b id="wtitle"></b><button class="wclose" type="button">Back to board</button></div><div class="wbody"></div></div>
+</div>
+<div id="site">
+
+
+<style>
+#bom{background:var(--mask2)}
+.sec-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:10px 24px;margin-bottom:26px}
+.sec-h h2{font-size:clamp(34px,5vw,52px)}.sec-h p{color:var(--soft);margin:0;max-width:46ch}
+.feature{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);padding-bottom:30px;margin-bottom:8px;border-bottom:3px solid var(--ink)}
+.feature h3{font-size:clamp(28px,3.5vw,38px);margin:4px 0 10px}
+.feature p{margin:0 0 12px;color:var(--soft)}
+.ref{font-family:"Chakra Petch";font-weight:700;color:var(--red)}
+.spec{display:grid;grid-template-columns:auto 1fr;gap:8px 18px;margin:0;align-content:start}
+.spec dt{font-weight:600;white-space:nowrap}.spec dd{margin:0;color:var(--soft)}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-weight:600;font-size:14px;color:var(--soft);padding:12px 12px 10px 0;border-bottom:1px solid #b8bfb4}
+td{padding:16px 12px 16px 0;border-bottom:1px solid #cdd3c9;vertical-align:top}
+td:first-child{font-family:"Chakra Petch";font-weight:700;color:var(--red);white-space:nowrap;width:3.5em}
+td:nth-child(2){font-family:"Chakra Petch";font-weight:700;font-size:19px;width:22%}
+td:nth-child(3){color:var(--soft)}td:last-child{font-size:15px;width:22%}
+@media(max-width:760px){.feature{grid-template-columns:1fr}}
+.projs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));border-top:3px solid var(--ink)}
+.proj{display:flex;flex-direction:column;padding:22px 28px 26px 0;border-bottom:1px solid #cdd3c9}
+.proj h3{font-size:clamp(24px,2.6vw,30px);margin:4px 0 10px}
+.proj p{margin:0 0 12px;color:var(--soft);max-width:54ch}
+.proj .with{font-size:15px;color:var(--ink);margin-top:auto}
+.proj a{font-weight:600;align-self:flex-start}
+.pimg{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:8px;margin:0 0 16px;background:#dde2da}
+.plinks{display:flex;flex-wrap:wrap;gap:6px 20px;align-self:flex-start}.hack .plinks{margin-top:14px}.hack .plinks .yt{margin-top:0}.proj .nolink{display:block;height:1.6em}
+@media(min-width:900px){.proj:nth-child(even){padding-left:28px;border-left:1px solid #cdd3c9}}
+@media(max-width:600px){table{font-size:15px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid #cdd3c9}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start;width:auto}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;font:600 13px Figtree;color:var(--soft)}}
+</style>
+<section class="band" id="bom">
+ <div class="wrap">
+  <div class="sec-h"><h2>Projects</h2><p>Everything on this board is something I built myself, either designed, printed, coded or simmed.</p></div>
+  <div class="projs">
+   <article class="proj">
+    <img class="pimg" src="proj_opentank.jpg" width="1600" height="1067" alt="Top side of the Open Tank Board, rendered from its Gerber files" loading="lazy">
+    <span class="ref">U1</span>
+    <h3>Open Tank Board</h3>
+    <p>It's one board that runs a whole RC tank. You plug an ESP32 devkit and your receiver into it and it handles both drive motors, turret spin and elevation, a gyro add-on and sounds you flash yourself. I broke every spare pin out with 5V and GND so I can keep adding stuff later and now that the board is done I'm writing the firmware.</p>
+    <p class="with">KiCad, ESP32, 4-layer 120 × 80 mm</p>
+    <a href="https://github.com/yuanhaozhe2022-eng/OpenTank_Public" target="_blank" rel="noopener">Board files on GitHub</a>
+   </article>
+   <article class="proj">
+    <img class="pimg" src="proj_splitboard.jpg" width="1600" height="900" alt="Splitboard V1 PCB layout in KiCad, both halves with the Pico on the left" loading="lazy">
+    <span class="ref">U2</span>
+    <h3>Splitboard V1</h3>
+    <p>This is the first PCB I did fully from scratch. It's a split 65% keyboard with the plate built into the board itself plus a knob and a little OLED and the whole thing runs off 1 Raspberry Pi Pico.</p>
+    <p class="with">RP2040, RMK (Rust), printed PETG case</p>
+    <span class="nolink" aria-hidden="true"></span>
+   </article>
+   <article class="proj">
+    <img class="pimg" src="proj_quickcut.jpg" width="1600" height="900" alt="The Quick Cut team around a table with the app open on a phone" loading="lazy">
+    <span class="ref">U3</span>
+    <h3>Quick Cut</h3>
+    <p>Quick Cut plans a whole dinner so every dish is done at the same time, then reads each step out loud so you can cook with your hands full. I made it with my friends and I did all the code and the timer hardware while they did the presentation.</p>
+    <p class="with">Next.js, FastAPI, Ollama, ElevenLabs</p>
+    <a href="https://github.com/yuanhaozhe2022-eng/neo_2026" target="_blank" rel="noopener">Code on GitHub</a>
+   </article>
+   <article class="proj">
+    <img class="pimg" src="pocketwheel_team.jpg" width="1600" height="900" alt="The PocketWheel team at Hack the Skies holding the red 3D-printed wheel mount" loading="lazy">
+    <span class="ref">U4</span>
+    <h3>PocketWheel</h3>
+    <p>PocketWheel turns your phone into a steering wheel and pedals for BeamNG.drive and Assetto Corsa, with the phone sitting on a force-feedback base. I did the phone app and its backend plus the Arduino firmware and I also CADed the wheel mount. We took 2nd at Hack the Skies 2026 with it.</p>
+    <p class="with">Python, web app, Arduino, CAD</p>
+    <span class="plinks"><a href="https://github.com/yuanhaozhe2022-eng/hts_2026" target="_blank" rel="noopener">Code on GitHub</a><a href="https://devpost.com/software/pocketwheel" target="_blank" rel="noopener">Devpost</a></span>
+   </article>
+   <article class="proj">
+    <img class="pimg" src="proj_ey3080.jpg" width="1600" height="900" alt="Onshape render of the EY-30-80 RC car chassis with the battery in the middle" loading="lazy">
+    <span class="ref">U5</span>
+    <h3>EY-30-80</h3>
+    <p>An RC car chassis I designed that you can stretch from about 230 to 280 mm by loosening some bolts and sliding it, and it runs on cheap common parts with most of them shared with the Tamiya TT-02. It's still a pre-release because I haven't printed one myself yet.</p>
+    <p class="with">3D printed, Tamiya TT-02 parts</p>
+    <a href="https://www.printables.com/model/1863759-pre-release-ey-30-80-the-fully-adjustable-length-r" target="_blank" rel="noopener">Model on Printables</a>
+   </article>
+   <article class="proj">
+    <span class="ref">U6</span>
+    <h3>PewPew</h3>
+    <p>PewPew is a turret that tracks things on its own and it got 3rd at the 2026 LHSS STEM fair. I CADed it in Onshape and wrote the Arduino side, which drives 2 DC motors for spin and tilt through an H-bridge. I added a deadzone too so it stops jittering once it's on target.</p>
+    <p class="with">Arduino, Onshape, H-bridge</p>
+    <a href="https://github.com/yuanhaozhe2022-eng/2026sciencefair-pewpew" target="_blank" rel="noopener">Code on GitHub</a>
+   </article>
+   <article class="proj">
+    <span class="ref">U7</span>
+    <h3>4x4x4 FFT Musical Cube</h3>
+    <p>This is a 4×4×4 LED cube that reacts to music. An Arduino Nano listens to the mic and the sound gets split into frequency bands with an FFT, then a PIC16F15255 lights the LEDs to match.</p>
+    <p class="with">PIC, GCBASIC, Arduino</p>
+    <span class="nolink" aria-hidden="true"></span>
+   </article>
+  </div>
+  <p class="wip">Yo, I'm still building up my portfolio.</p>
+ </div>
+</section>
+
+<style>
+#wins .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:28px 48px}
+#wins .sec-h{grid-column:1/-1;margin-bottom:0}
+.hack h3{font-size:clamp(22px,2.4vw,28px);margin:0 0 8px}.hack p{margin:0;color:var(--soft);max-width:52ch}
+.hack.media{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(18px,3vw,40px);align-items:start}
+@media(max-width:760px){.hack.media{grid-template-columns:1fr}}
+.vid{position:relative;aspect-ratio:16/9;background:#111;border-radius:6px;overflow:hidden}
+.vid img,.vid iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;object-fit:cover}
+.vid button{position:absolute;left:16px;bottom:16px;min-height:44px;padding:0 18px;border:0;border-radius:6px;background:#0d1013e6;color:#f2f4f0;font:600 16px Figtree,sans-serif;cursor:pointer;display:flex;align-items:center;gap:10px}
+.vid button::before{content:"";width:0;height:0;border-left:12px solid currentColor;border-top:7px solid transparent;border-bottom:7px solid transparent}
+.vid button:hover{background:#000}.vid button:focus-visible{outline:3px solid #f3c867;outline-offset:3px}
+.hack .yt{display:inline-block;margin-top:14px;font-weight:600}
+.wip{grid-column:1/-1;margin:28px 0 0;font:600 18px "Chakra Petch",sans-serif;color:var(--soft)}
+</style>
+<section class="band" id="wins">
+ <div class="wrap">
+  <div class="sec-h"><h2>Hackathons</h2></div>
+  <div class="hack media">
+   <div class="vid" id="pwvid"><img src="pocketwheel_team.jpg" width="1600" height="900" alt="The PocketWheel team on stage in front of the 2nd Place Winner slide, holding the red 3D-printed wheel mount" loading="lazy"><button type="button">Play the demo</button></div>
+   <div><h3>2nd place at Hack the Skies 2026</h3><p>This was my first hackathon. We built PocketWheel, which turns your phone into a sim racing wheel on a force-feedback base and my part was the phone app and its backend plus the Arduino firmware. I also CADed the wheel mount, which is the red part in the photo.</p>
+   <span class="plinks"><a class="yt" href="https://www.youtube.com/watch?v=w0oMhxhdF70&amp;t=4s" target="_blank" rel="noopener">Watch the demo on YouTube</a><a class="yt" href="https://devpost.com/software/pocketwheel" target="_blank" rel="noopener">Devpost</a></span></div>
+  </div>
+<script>// the photo stands in for the player until someone actually wants the video: no YouTube load or tracking before that
+document.querySelector("#pwvid button").addEventListener("click",function(){const f=document.createElement("iframe");
+ f.src="https://www.youtube-nocookie.com/embed/w0oMhxhdF70?start=4&autoplay=1&rel=0";f.title="PocketWheel demo video";
+ f.allow="autoplay; encrypted-media; picture-in-picture; fullscreen";f.allowFullscreen=true;this.parentNode.replaceChildren(f);f.focus();});</script>
+  <div class="hack media">
+   <div class="vid"><iframe src="https://www.youtube-nocookie.com/embed/YBTxCIwqhcQ?rel=0" title="Royal Concerns demo video" loading="lazy" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>
+   <div><h3>MLH side track at Communihacks</h3><p>Unlike others who slap the sponsor product on at the end, we built our whole project around it. We made Royal Concerns, a fantasy kingdom game where young adults practise real-life money stuff like budgeting and saving by running a court and the characters talk to you in ElevenLabs voices.</p>
+   <span class="plinks"><a class="yt" href="https://github.com/MindlessTruffle/communihacks_2026" target="_blank" rel="noopener">Code on GitHub</a><a class="yt" href="https://devpost.com/software/royal-concerns" target="_blank" rel="noopener">Devpost</a></span></div>
+  </div>
+  <div class="hack"><h3>Quick Cut</h3><p>My friends and I built Quick Cut, a cooking app that plans a whole dinner so every dish is ready at the same time and then talks you through it by voice so you can cook with your hands full. I wrote all the code and the timer hardware and they handled the presentation.</p>
+   <a class="yt" href="https://github.com/yuanhaozhe2022-eng/neo_2026" target="_blank" rel="noopener">Code on GitHub</a></div>
+  <p class="wip">Yo, I'm still building up my portfolio.</p>
+ </div>
+</section>
+
+<style>
+#about{background:var(--ink);color:var(--mask)}
+#about .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,64px)}
+#about h2{font-size:clamp(34px,5vw,52px);margin-bottom:16px}
+#about p{color:#c4cac1;max-width:60ch;margin:0 0 14px}
+.facts{margin:0;display:grid;grid-template-columns:auto 1fr;gap:0}
+.facts dt,.facts dd{padding:12px 0;border-bottom:1px solid #3a3f3a;margin:0}
+.facts dt{font-family:"Chakra Petch";font-weight:700;color:var(--gold);padding-right:20px;white-space:nowrap}
+.facts dd{color:#e6e9e3}
+@media(max-width:700px){#about .wrap{grid-template-columns:1fr}.facts{grid-template-columns:1fr}.facts dt{border:0;padding-bottom:0}}
+</style>
+<section class="band" id="about">
+ <div class="wrap">
+  <div>
+   <h2>About</h2>
+   <p>I'm mostly self-taught and I like building stuff where hardware and software meet. The projects I like most are the ones where I design the board and write the code for it myself, then print a case for it and it actually moves.</p>
+   <p>Right now I'm working on the tank board firmware and I'm also making the musical LED cube for tech class.</p>
+  </div>
+  <dl class="facts">
+   <dt>Tools</dt><dd>KiCad, Onshape, Blender, OpenFOAM, VS Code</dd>
+   <dt>Languages</dt><dd>Python, C/C++ for Arduino and ESP32, Rust (RMK), Luau</dd>
+   <dt>Certificate</dt><dd>CS50P, Harvard's Intro to Programming with Python</dd>
+   <dt>Volunteering</dt><dd>Red Raccoon Bike Rescue, and I filmed drone footage for a junior football team</dd>
+   <dt>Off the bench</dt><dd>French horn in concert band and competition math</dd>
+  </dl>
+  <p class="credits">© 2026 Eric. 3D component models from the KiCad library (CC-BY-SA 4.0).</p>
+ </div>
+</section>
+
+<style>
+#contact h2{font-size:clamp(40px,7vw,80px);margin-bottom:14px}
+#contact p{color:var(--soft);margin:0 0 22px;max-width:50ch}
+.links{display:flex;flex-wrap:wrap;gap:12px 32px;font-size:19px;font-weight:600}
+.links a{padding:6px 0}
+.credits{grid-column:1/-1;margin:8px 0 0;font-size:14px;color:var(--soft)}
+</style>
+<style>
+#github h2{font-size:clamp(40px,7vw,80px);margin-bottom:22px}
+.profiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));border-top:2px solid var(--ink)}
+.profiles a{display:block;padding:22px 24px 26px 0;text-decoration:none;color:var(--ink)}
+.profiles a+a{border-left:2px solid var(--ink);padding-left:24px}
+@media(max-width:660px){.profiles a+a{border-left:0;border-top:2px solid var(--ink);padding-left:0}}
+.profiles b{display:block;font:700 clamp(30px,4vw,46px)/1.05 "Chakra Petch",sans-serif}
+.profiles span{display:block;margin-top:8px;color:var(--soft);max-width:36ch}
+.profiles a:hover b,.profiles a:focus-visible b{color:var(--red);text-decoration:underline;text-underline-offset:6px}
+</style>
+<section class="band" id="github">
+ <div class="wrap">
+  <h2>GitHub or LinkedIn</h2>
+  <div class="profiles">
+   <a href="https://github.com/yuanhaozhe2022-eng" target="_blank" rel="noopener"><b>GitHub</b><span>yuanhaozhe2022-eng, where I keep my board files and hackathon code.</span></a>
+   <a href="https://www.linkedin.com/in/eric-yuan-287467418/" target="_blank" rel="noopener"><b>LinkedIn</b><span>yk I larp a lot here, yea I mean everyone larps here</span></a>
+  </div>
+ </div>
+</section>
+<section class="band" id="contact">
+ <div class="wrap">
+  <h2>Hit me up</h2>
+  <p>I'm always down to join a hackathon team or talk about a build. Email is the fastest way to reach me but GitHub and LinkedIn work too.</p>
+  <div class="links"><a href="mailto:yuanhaozhe2022@gmail.com">yuanhaozhe2022@gmail.com</a><a href="https://github.com/yuanhaozhe2022-eng">GitHub</a><a href="https://www.linkedin.com/in/eric-yuan-287467418/">LinkedIn</a></div>
+ </div>
+</section>
+</div>
+
+
+<script>
+// Preload everything behind a black screen: three.js, the board parts and its textures, fonts.
+{const fill=document.getElementById("ldfill"),txt=document.getElementById("ldtxt");
+ const FILES=[["board_parts.json",802390],["pcb_albedo.jpg",701137],["pcb_mr.png",182641],["pcb_bump.png",232253],["pocketwheel_team.jpg",124883]];// order matters: destructured below; the photo just warms the cache
+ const MODS=["three","three/addons/loaders/GLTFLoader.js","three/addons/environments/RoomEnvironment.js"],MODW=500000;
+ const got={},want={};let modsDone=0;
+ const tick=()=>{let g=modsDone/MODS.length*MODW,w=MODW;for(const [f,est] of FILES){w+=want[f]||est;g+=got[f]||0;}
+  const p=Math.min(1,g/w);fill.style.width=(p*100).toFixed(1)+"%";txt.textContent=Math.floor(p*100)+"%";};
+ async function bytes(f){const r=await fetch(f);if(!r.ok)throw new Error(f+" "+r.status);want[f]=+r.headers.get("content-length")||want[f];
+  const rd=r.body.getReader(),ch=[];got[f]=0;for(;;){const x=await rd.read();if(x.done)break;ch.push(x.value);got[f]+=x.value.length;tick();}
+  return new Blob(ch);}
+ const img=b=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(b);});
+ const unb64=s=>{const raw=atob(s),u=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)u[i]=raw.charCodeAt(i);return u;};
+ window.__ready=(async()=>{
+  const mods=MODS.map(m=>import(m).then(x=>{modsDone++;tick();return x;}));
+  const [parts,alb,mr,bump]=await Promise.all(FILES.map(([f])=>bytes(f)));
+  const out={partsGLB:unb64(JSON.parse(await parts.text()).glb).buffer,
+   imgs:{alb:await img(alb),mr:await img(mr),bump:await img(bump)}};
+  await Promise.all(mods);await Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,1500))]);
+  fill.style.width="100%";txt.textContent="100%";return out;})();
+ // eye opening: the bar fades, then the lids sweep open, accelerating upward
+ let opened=null;
+ window.__open=()=>opened||(opened=new Promise(res=>{const pre=document.getElementById("pre");pre.classList.add("fade");
+  setTimeout(()=>{pre.classList.add("open");setTimeout(()=>{pre.classList.add("done");res();},1050);},450);}));
+ window.__ready.catch(()=>window.__open());}
+
+</script>
+<script>// fallback if the 3D board can't load: just show the site
+window.showBoard=window.showBoard||function(){document.body.classList.remove("intro");document.body.classList.add("flat");const i=document.getElementById("intro");if(i)i.remove();};</script>
+
+<script type="module">
+import * as THREE from "three";
+import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
+import {RoomEnvironment} from "three/addons/environments/RoomEnvironment.js";
+{
+const board=document.getElementById("board"),canvas=document.getElementById("pcb3d"),plabels=document.getElementById("plabels"),bveil=document.getElementById("bveil"),flash=document.getElementById("flash");
+const sect=document.getElementById("sect"),win=sect.querySelector(".win"),wbody=sect.querySelector(".wbody"),wref=sect.querySelector(".wref"),wtitle=document.getElementById("wtitle"),wclose=sect.querySelector(".wclose");
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const NODES=[{"id":"bom","ref":"U2","name":"Projects","sub":"SPI flash: everything I've built","pts":[[28.6,21.45],[28.6,23.4],[28.4,23.6],[28.4,23.6],[28.4,25.0],[30.14,26.74],[30.14,27.0]],"x":28.235,"y":31.6,"lx":24.6,"ly":32.4,"anchor":"end","hit":[13.0,26.2,33.4,37.2]},{"id":"wins","ref":"J2","name":"Hackathons","sub":"GPIO: 2nd at Hack the Skies, MLH win","pts":[[29.8,14.55],[29.8,3.2],[29.2,2.6],[11.54,2.6]],"x":10.3,"y":7.7,"lx":15.4,"ly":12.8,"anchor":"start","hit":[7.2,0.9,30.0,14.4]},{"id":"about","ref":"J3","name":"About","sub":"UART: who I am, what I use","pts":[[33.45,17.8],[35.4,17.8],[36.54,18.94],[56.5,18.94]],"x":56.5,"y":20.2,"lx":53.0,"ly":23.4,"anchor":"end","hit":[40.5,14.9,58.4,26.0]},{"id":"contact","ref":"AE1","name":"Hit me up","sub":"2.4 GHz antenna: hit me up","pts":[[32.6,14.15],[32.6,10.2],[35.4,7.4],[35.4,1.9],[37.0,1.9],[37.0,5.6],[38.4,5.6],[38.4,1.9],[39.8,1.9],[39.8,5.6],[41.2,5.6],[41.2,1.9],[42.6,1.9],[42.6,5.6],[44.0,5.6],[44.0,1.9],[45.4,1.9],[45.4,5.6],[46.8,5.6],[46.8,1.9],[48.2,1.9],[48.2,5.6],[49.6,5.6],[49.6,1.9],[51.0,1.9],[51.0,5.6],[52.4,5.6]],"x":44.0,"y":3.8,"lx":51.65,"ly":8.8,"anchor":"end","hit":[33.0,0.4,54.0,11.4]},{"id":"github","ref":"J1","name":"GitHub / LinkedIn","sub":"USB-C: GitHub or LinkedIn","pts":[[26.55,19.8],[25.6,19.8],[25.1,20.3],[24.68,20.3],[23.72,20.3],[23.3,20.3],[22.775,19.775],[15.6,26.95],[15.1,26.95],[15.1,26.95],[12.9,26.95],[10.0,26.95],[8.8,25.75],[5.0,25.75]],"x":3.5,"y":26.0,"lx":8.85,"ly":19.7,"anchor":"middle","hit":[0.2,15.6,16.5,31.2]}];
+const BW=60,BH=37.5;// board size in mm (scene units)
+const W3=(x,y,h=0)=>new THREE.Vector3(x-BW/2,h,y-BH/2);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let renderer,scene,cam,group,pm,raf=0,ready=null,mode="off";
+const view={tx:0,ty:0,tz:0,dist:60,fov:32},tilt={x:0,y:0,tx:0,ty:0};let lockTilt=false;
+let fitDist=60,mouse=false,camAnim=null;
+
+function fitView(){const a=innerWidth/innerHeight,vf=THREE.MathUtils.degToRad(view.fov);
+ const dH=(BH*.5*1.25)/Math.tan(vf/2),dW=(BW*.5*1.12)/(Math.tan(vf/2)*a);
+ fitDist=innerWidth<700?Math.min(Math.max(dH,dW),dH*1.15):Math.max(dH,dW);}
+function placeCam(){const el=THREE.MathUtils.degToRad(64);
+ cam.fov=view.fov;cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();
+ cam.position.set(view.tx,view.ty+view.dist*Math.sin(el),view.tz+view.dist*Math.cos(el));cam.lookAt(view.tx,view.ty,view.tz);}
+function size(){if(!renderer)return;renderer.setSize(innerWidth,innerHeight,false);fitView();placeCam();}
+
+function tex(img,srgb){const t=new THREE.Texture(img);t.needsUpdate=true;t.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;
+ t.repeat.set(1/BW,1/BH);t.offset.set(0,1);t.anisotropy=renderer.capabilities.getMaxAnisotropy();return t;}
+function textTex(lines,w=512,h=256){const c=document.createElement("canvas");c.width=w;c.height=h;const g=c.getContext("2d");
+ const draw=()=>{g.clearRect(0,0,w,h);g.fillStyle="#a7aaa8";g.textAlign="center";g.textBaseline="middle";
+  lines.forEach(([t,sz,y])=>{g.font=`700 ${sz}px "Chakra Petch",Arial,sans-serif`;g.fillText(t,w/2,y);});};
+ draw();const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;
+ // canvas text doesn't wait for web fonts: redraw once a loaded Chakra Petch 700 face really exists, so it never ships in Arial
+ const F=document.fonts,have=()=>F&&[...F].some(f=>f.family.replace(/["']/g,"")==="Chakra Petch"&&String(f.weight)==="700"&&f.status==="loaded");
+ if(F&&!have()){const go=()=>{if(have()){draw();t.needsUpdate=true;F.removeEventListener("loadingdone",go);return true;}return false;};
+  F.addEventListener("loadingdone",go);F.load('700 64px "Chakra Petch"').then(go,()=>{});F.ready.then(go);}
+ else if(have()){draw();}
+ return t;}
+
+function load(){
+ if(ready)return ready;
+ ready=(async()=>{
+  renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setClearColor(0,0);
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;
+  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  scene=new THREE.Scene();pm=new THREE.PMREMGenerator(renderer);
+  scene.environment=pm.fromScene(new RoomEnvironment(),.04).texture;
+  cam=new THREE.PerspectiveCamera(view.fov,1,.5,600);
+  scene.add(new THREE.HemisphereLight(0xf2f5ff,0x2a2e2a,.55));
+  const key=new THREE.DirectionalLight(0xffffff,2.4);key.position.set(-26,58,-18);key.castShadow=true;
+  key.shadow.mapSize.set(2048,2048);const sc=key.shadow.camera;sc.left=-38;sc.right=38;sc.top=26;sc.bottom=-26;sc.near=10;sc.far=140;
+  key.shadow.bias=-.0004;key.shadow.normalBias=.02;key.shadow.radius=4;scene.add(key);
+  const rim=new THREE.DirectionalLight(0xdfe8ff,.8);rim.position.set(30,20,30);scene.add(rim);
+  group=new THREE.Group();scene.add(group);
+  const A_=await window.__ready;const alb=tex(A_.imgs.alb,true),mr=tex(A_.imgs.mr),bump=tex(A_.imgs.bump),glb=A_.partsGLB.slice(0);
+  // board: 1.6 mm FR4 slab, top face carries the routed layout (soldermask, copper relief, ENIG pads, silkscreen)
+  const sh=new THREE.Shape(),r=1;sh.moveTo(r,0);sh.lineTo(BW-r,0);sh.quadraticCurveTo(BW,0,BW,-r);sh.lineTo(BW,-BH+r);sh.quadraticCurveTo(BW,-BH,BW-r,-BH);
+  sh.lineTo(r,-BH);sh.quadraticCurveTo(0,-BH,0,-BH+r);sh.lineTo(0,-r);sh.quadraticCurveTo(0,0,r,0);
+  for(const [hx,hy] of [[3.2,3.2],[56.8,3.2],[3.2,34.6],[56.8,34.3]]){const hp=new THREE.Path();hp.absarc(hx,-hy,1.6,0,Math.PI*2,true);sh.holes.push(hp);}
+  const geo=new THREE.ExtrudeGeometry(sh,{depth:1.6,bevelEnabled:false,curveSegments:10});
+  geo.rotateX(-Math.PI/2);geo.translate(-BW/2,-1.6,-BH/2);
+  const top=new THREE.MeshStandardMaterial({map:alb,metalnessMap:mr,roughnessMap:mr,bumpMap:bump,bumpScale:1.6,metalness:1,roughness:1,envMapIntensity:.6});
+  const edge=new THREE.MeshStandardMaterial({color:0xbfae80,roughness:.75,metalness:0});
+  const slab=new THREE.Mesh(geo,[top,edge]);slab.receiveShadow=true;group.add(slab);
+  const gltf=await new GLTFLoader().parseAsync(glb,"");
+  gltf.scene.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=true;o.material.side=THREE.DoubleSide;o.material.envMapIntensity=1.1;});
+  group.add(gltf.scene);
+  // laser markings on the ICs, placed on each package's real top surface
+  const ray=new THREE.Raycaster();
+  const mark=(x,y,w,h,lines,rot=0)=>{ray.set(W3(x,y,20),new THREE.Vector3(0,-1,0));const hit=ray.intersectObject(gltf.scene,true)[0];
+   const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshStandardMaterial({map:textTex(lines),transparent:true,roughness:.8,metalness:0,depthWrite:false}));
+   m.rotation.x=-Math.PI/2;m.rotation.z=rot;m.position.copy(W3(x,y,(hit?hit.point.y:1)+.01));group.add(m);};
+  // the only marking on the board: the main chip says who made it
+  mark(30,18,6.2,3.1,[["ERIC YUAN",84,128]]);
+  for(const n of NODES){ray.set(W3(n.x,n.y,30),new THREE.Vector3(0,-1,0));const h=ray.intersectObject(gltf.scene,true)[0];n.h=h?h.point.y:.3;}// real top of each part
+  buildSparks();buildLabels();
+  addEventListener("resize",size);size();
+ })();
+ return ready;
+}
+
+// ---------------- labels (HTML, projected) + hit areas ----------------
+const LBL=[];
+function buildLabels(){
+ for(const n of NODES){
+  const el=document.createElement(n.href?"a":"button");el.className="plab "+n.anchor;
+  if(n.href){el.href=n.href;el.target="_blank";el.rel="noopener";el.setAttribute("aria-label",n.name+" (opens GitHub)");}
+  else{el.type="button";el.setAttribute("aria-label","Go to "+n.name);}
+  el.innerHTML=`<span class="pl1"><b>${esc(n.ref)}</b> ${esc(n.name)}</span>`;
+  el.addEventListener("click",e=>{if(dragged){e.preventDefault();return;}if(n.href){fire(n);return;}e.preventDefault();fire(n,()=>suck(n));});
+  plabels.appendChild(el);LBL.push({n,el,p:W3(n.lx,n.ly,2.2)});
+ }
+}
+const tmpV=new THREE.Vector3();
+function placeLabels(){for(const l of LBL){tmpV.copy(l.p).applyMatrix4(group.matrixWorld).project(cam);
+ l.el.style.transform=`translate(${((tmpV.x+1)/2*innerWidth).toFixed(1)}px,${((1-tmpV.y)/2*innerHeight).toFixed(1)}px)`;}}
+const ray2=new THREE.Raycaster(),ndc=new THREE.Vector2();
+function nodeAt(cx,cy){ndc.set(cx/innerWidth*2-1,-(cy/innerHeight)*2+1);ray2.setFromCamera(ndc,cam);
+ const pl=new THREE.Plane(new THREE.Vector3(0,1,0),0).applyMatrix4(group.matrixWorld),p=new THREE.Vector3();
+ if(!ray2.ray.intersectPlane(pl,p))return null;p.applyMatrix4(group.matrixWorld.clone().invert());
+ const bx=p.x+BW/2,by=p.z+BH/2;return NODES.find(n=>bx>=n.hit[0]&&bx<=n.hit[2]&&by>=n.hit[1]&&by<=n.hit[3])||null;}
+// BOOT (SW1) and RST (SW2): press either one 5 times in a row and you get rickrolled
+function swAt(cx,cy){ndc.set(cx/innerWidth*2-1,-(cy/innerHeight)*2+1);ray2.setFromCamera(ndc,cam);
+ const pl=new THREE.Plane(new THREE.Vector3(0,1,0),-1.2).applyMatrix4(group.matrixWorld),p=new THREE.Vector3();
+ if(!ray2.ray.intersectPlane(pl,p))return null;p.applyMatrix4(group.matrixWorld.clone().invert());
+ const bx=p.x+BW/2,by=p.z+BH/2;if(Math.abs(by-33.6)>2.9)return null;
+ return Math.abs(bx-40.5)<=2.9?"SW1":Math.abs(bx-48.5)<=2.9?"SW2":null;}
+const presses={sw:null,n:0,t:0};
+function pressSw(sw){const now=performance.now();
+ if(sw!==presses.sw||now-presses.t>1500)presses.n=0;presses.sw=sw;presses.t=now;
+ if(++presses.n>=5){presses.n=0;open("https://www.youtube.com/watch?v=dQw4w9WgXcQ","_blank","noopener");}}
+
+// ---------------- the spark: a glowing pulse that runs the real trace, carrying a light ----------------
+const SP={};let spark=null;
+function buildSparks(){
+ for(const n of NODES){const path=new THREE.CurvePath();
+  for(let i=1;i<n.pts.length;i++)path.add(new THREE.LineCurve3(W3(...n.pts[i-1],.07),W3(...n.pts[i],.07)));
+  const L=path.getLength(),g=new THREE.TubeGeometry(path,Math.max(40,Math.round(L*8)),.17,6,false);
+  const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{uH:{value:-1},uL:{value:L}},
+   vertexShader:"varying float vX;void main(){vX=uv.x;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+   fragmentShader:"uniform float uH,uL;varying float vX;void main(){float d=(uH-vX)*uL;float a=d>=0.?exp(-d/3.):exp(d*4.);a*=step(-.6,d)*step(vX,uH+.02);vec3 c=mix(vec3(.05,.55,1.),vec3(.92,.98,1.),exp(-abs(d)*1.2));gl_FragColor=vec4(c,min(1.,a*1.3));}"});
+  const mesh=new THREE.Mesh(g,m);mesh.visible=false;group.add(mesh);SP[n.id]={path,L,mesh,m};}
+ const lt=new THREE.PointLight(0x7fd4ff,0,9,1.6);lt.visible=false;group.add(lt);SP.light=lt;
+ const c=document.createElement("canvas");c.width=c.height=64;const g=c.getContext("2d"),gr=g.createRadialGradient(32,32,0,32,32,32);
+ gr.addColorStop(0,"rgba(255,255,255,1)");gr.addColorStop(.22,"rgba(60,170,255,.9)");gr.addColorStop(1,"rgba(20,110,255,0)");g.fillStyle=gr;g.fillRect(0,0,64,64);
+ const spr=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthWrite:false,transparent:true}));spr.scale.set(2.6,2.6,1);spr.visible=false;group.add(spr);SP.spr=spr;
+}
+function burst(n){const N=18,pos=new Float32Array(N*6),o=W3(n.x,n.y,1.2);
+ const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.BufferAttribute(pos,3));
+ const m=new THREE.LineBasicMaterial({color:0x2a9dff,transparent:true,depthWrite:false});
+ const ls=new THREE.LineSegments(g,m);group.add(ls);const dirs=[...Array(N)].map(()=>{const a=Math.random()*6.283,e=Math.random()*.9;return new THREE.Vector3(Math.cos(a)*Math.cos(e),Math.sin(e)+.2,Math.sin(a)*Math.cos(e));});
+ const t0=performance.now();(function f(now){const k=(now-t0)/420;
+  dirs.forEach((d,i)=>{const r1=.6+k*3.5,r2=r1+1.2*(1-k);pos.set([o.x+d.x*r1,o.y+d.y*r1,o.z+d.z*r1,o.x+d.x*r2,o.y+d.y*r2,o.z+d.z*r2],i*6);});
+  g.attributes.position.needsUpdate=true;m.opacity=Math.max(0,1-k);if(k<1)requestAnimationFrame(f);else{group.remove(ls);g.dispose();m.dispose();}})(t0);}
+let busy=false;
+function fire(n,then){if(busy||!SP[n.id])return;busy=true;
+ const s=SP[n.id],dur=reduced?1:Math.min(1100,380+s.L*7);s.mesh.visible=true;SP.light.visible=SP.spr.visible=true;
+ spark={n,s,t0:performance.now(),dur,then};}
+function stepSpark(now){if(!spark)return;const {n,s,t0,dur,then}=spark;const k=Math.min((now-t0)/dur,1),e=k*k;
+ s.m.uniforms.uH.value=e;const p=s.path.getPointAt(Math.min(e,1));SP.light.position.copy(p).y+=.8;SP.light.intensity=14*(.7+Math.random()*.3);SP.spr.position.copy(p).y+=.1;
+ if(k>=1){spark=null;setTimeout(()=>{s.mesh.visible=false;s.m.uniforms.uH.value=-1;SP.light.visible=SP.spr.visible=false;},120);burst(n);busy=false;then&&then();}}
+
+// ---------------- camera moves ----------------
+function animate(to,ms,ease,done){const from={tx:view.tx,ty:view.ty,tz:view.tz,dist:view.dist,fov:view.fov};camAnim={from,to,t0:performance.now(),ms,ease,done};}
+const outCubic=k=>1-Math.pow(1-k,3),inCubic=k=>k*k*k;
+function stepCam(now){if(!camAnim)return;const {from,to,t0,ms,ease,done}=camAnim;const k=Math.min((now-t0)/ms,1),e=ease(k);
+ for(const key of Object.keys(to))view[key]=from[key]+(to[key]-from[key])*e;
+ if(camAnim.veil)bveil.style.opacity=.88*Math.max(0,1-k/.55);
+ if(k>=1){camAnim=null;done&&done();}}
+
+// ---------------- loop ----------------
+let last=0;
+function loop(now){raf=requestAnimationFrame(loop);
+ if(lockTilt){tilt.tx=tilt.ty=0;tilt.x*=.7;tilt.y*=.7;}
+ else if(!mouse&&!reduced){tilt.tx=Math.sin(now/2400)*.35;tilt.ty=Math.cos(now/3100)*.25;}
+ tilt.x+=(tilt.tx-tilt.x)*.08;tilt.y+=(tilt.ty-tilt.y)*.08;
+ if(!reduced){group.rotation.x=tilt.y*.13;group.rotation.z=-tilt.x*.16;}
+ stepCam(now);stepSpark(now);placeCam();group.updateMatrixWorld();placeLabels();renderer.render(scene,cam);}
+function run(){if(!raf)raf=requestAnimationFrame(loop);}
+function stop(){cancelAnimationFrame(raf);raf=0;}
+
+window.showBoard=async function(fromChip){
+ document.body.classList.add("intro");board.classList.add("on");mode="board";
+ if(fromChip&&!reduced)bveil.style.opacity=.88;
+ try{await load();}catch(err){console.warn("board failed",err);hideBoard();return;}
+ fitView();
+ if(fromChip&&!reduced){lockTilt=true;view.tx=0;view.ty=1;view.tz=-.75;view.dist=3.2;view.fov=50;animate({tx:0,ty:0,tz:0,dist:fitDist,fov:32},1800,outCubic,()=>{lockTilt=false;});camAnim.veil=true;}
+ else{view.tx=0;view.ty=0;view.tz=0;view.dist=fitDist;view.fov=32;bveil.style.opacity=0;lockTilt=false;}
+ run();
+};
+function hideBoard(){board.classList.remove("on");document.body.classList.remove("intro");document.body.classList.add("flat");stop();mode="off";}
+
+// ---------------- input: tilt, drag-pan, zoom ----------------
+let downAt=null,dragged=false,lastP=null;
+board.addEventListener("pointermove",e=>{
+ if(e.pointerType=="mouse"&&!downAt){mouse=true;tilt.tx=(e.clientX/innerWidth-.5)*2;tilt.ty=(e.clientY/innerHeight-.5)*2;
+  const n=renderer&&nodeAt(e.clientX,e.clientY);board.classList.toggle("hovering",!!n);LBL.forEach(l=>l.el.classList.toggle("hot",l.n===n));}
+ if(!downAt)return;const dx=e.clientX-lastP[0],dy=e.clientY-lastP[1];lastP=[e.clientX,e.clientY];
+ if(!dragged&&Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>8){dragged=true;try{board.setPointerCapture(e.pointerId);}catch{}board.classList.add("grab");}
+ if(dragged&&!camAnim){const s=view.dist*Math.tan(THREE.MathUtils.degToRad(view.fov)/2)*2/innerHeight;
+  view.tx=THREE.MathUtils.clamp(view.tx-dx*s,-BW*.45,BW*.45);view.tz=THREE.MathUtils.clamp(view.tz-dy*s*1.1,-BH*.45,BH*.45);}});
+board.addEventListener("pointerdown",e=>{if(e.target.closest(".bbtn,.plab"))return;downAt=[e.clientX,e.clientY];lastP=[e.clientX,e.clientY];dragged=false;});
+const up=e=>{if(downAt&&!dragged&&!busy&&!e.target.closest(".bbtn,.plab")){const sw=swAt(e.clientX,e.clientY),n=sw?null:nodeAt(e.clientX,e.clientY);if(sw)pressSw(sw);
+  if(n){if(n.href){fire(n);open(n.href,"_blank");}else fire(n,()=>suck(n));}}
+ downAt=null;board.classList.remove("grab");setTimeout(()=>dragged=false,0);};
+board.addEventListener("pointerup",up);board.addEventListener("pointercancel",()=>{downAt=null;dragged=false;});
+board.addEventListener("pointerleave",()=>{tilt.tx=tilt.ty=0;});
+board.addEventListener("wheel",e=>{e.preventDefault();if(camAnim)return;view.dist=THREE.MathUtils.clamp(view.dist*Math.exp(e.deltaY*.0012),10,fitDist*1.35);},{passive:false});
+document.getElementById("zin").onclick=()=>{if(!camAnim)view.dist=Math.max(10,view.dist*.8);};
+document.getElementById("zout").onclick=()=>{if(!camAnim)view.dist=Math.min(fitDist*1.35,view.dist*1.25);};
+board.addEventListener("keydown",e=>{if(e.key=="Escape")hideBoard();});
+
+// ---------------- sucked in: dive into the part, then the section window opens ----------------
+function suck(n){if(reduced){openWin(n);return;}
+ lockTilt=true;tilt.x=tilt.y=0;
+ animate({tx:n.x-BW/2,ty:n.h,tz:n.y-BH/2,dist:1.8,fov:78},620,inCubic,()=>{
+  flash.style.background="#cfe9ff";flash.style.transition="opacity .08s";flash.style.opacity=1;
+  setTimeout(()=>{openWin(n);flash.style.transition="opacity .55s";flash.style.opacity=0;},90);});}
+let open_=null,slot=null;
+function openWin(n){const sec=document.getElementById(n.id);if(!sec)return;
+ slot=document.createComment("slot");sec.parentNode.insertBefore(slot,sec);wbody.appendChild(sec);wbody.scrollTop=0;
+ wref.textContent=n.ref;wtitle.textContent=n.name;open_=n;
+ stop();board.classList.remove("on");sect.classList.add("on");sect.setAttribute("aria-hidden","false");startCirc();
+ requestAnimationFrame(()=>win.classList.add("in"));setTimeout(()=>wclose.focus({preventScroll:true}),50);}
+function closeWin(){if(!open_)return;const n=open_;open_=null;win.classList.remove("in");
+ const sec=wbody.firstElementChild;if(sec&&slot){slot.parentNode.insertBefore(sec,slot);slot.remove();slot=null;}
+ sect.classList.remove("on");sect.setAttribute("aria-hidden","true");stopCirc();
+ board.classList.add("on");lockTilt=true;tilt.x=tilt.y=0;view.tx=n.x-BW/2;view.ty=n.h;view.tz=n.y-BH/2;view.dist=2.2;view.fov=70;run();
+ animate({tx:0,ty:0,tz:0,dist:fitDist,fov:32},reduced?1:950,outCubic,()=>{lockTilt=false;});}
+wclose.addEventListener("click",closeWin);
+sect.addEventListener("keydown",e=>{if(e.key=="Escape")closeWin();});
+
+// ---------------- the blue circuit backdrop behind the window ----------------
+const circ=document.getElementById("circ"),cg=circ.getContext("2d");let cRaf=0,traces=[],staticLayer=null,pulses=[];
+function genCirc(){const d=Math.min(devicePixelRatio,2),w=circ.width=innerWidth*d,h=circ.height=innerHeight*d;circ.style.width=innerWidth+"px";circ.style.height=innerHeight+"px";
+ const off=document.createElement("canvas");off.width=w;off.height=h;const g=off.getContext("2d");
+ g.fillStyle="#072a5c";g.fillRect(0,0,w,h);// flat, no gradient
+ const cx=w/2,cy=h/2,R0=Math.min(w,h)*.17,dirs=[...Array(8)].map((_,i)=>[Math.cos(i*Math.PI/4),Math.sin(i*Math.PI/4)]);traces=[];
+ let seed=7;const rnd=()=>((seed=(seed*16807)%2147483647)/2147483647);
+ for(let i=0;i<190;i++){const a=rnd()*Math.PI*2;let x=cx+Math.cos(a)*R0*(1+rnd()*.15),y=cy+Math.sin(a)*R0*(1+rnd()*.15);
+  let di=Math.round(a/(Math.PI/4)+8)%8;const pts=[[x,y]];
+  for(let k=0;k<14&&x>-20&&x<w+20&&y>-20&&y<h+20;k++){const L=(30+rnd()*120)*d;x+=dirs[di][0]*L;y+=dirs[di][1]*L;pts.push([x,y]);
+   const r=rnd();if(r<.3)di=(di+1)%8;else if(r<.6)di=(di+7)%8;
+   const ang=Math.atan2(y-cy,x-cx),want=Math.round(ang/(Math.PI/4)+8)%8;if(Math.abs(((di-want+12)%8)-4)<2)di=want;}// keep heading outward
+  traces.push(pts);}
+ g.lineCap=g.lineJoin="round";
+ for(const t of traces){const hi=rnd()<.12;g.strokeStyle=hi?"rgba(120,200,255,.75)":"rgba(70,150,255,.32)";g.lineWidth=(hi?1.6:1.1)*d;
+  g.beginPath();t.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.stroke();
+  const [ex,ey]=t[t.length-1];g.fillStyle="rgba(110,190,255,.6)";g.beginPath();g.arc(ex,ey,2.4*d,0,7);g.fill();}
+ for(let i=0;i<70;i++){const x=rnd()*w,y=rnd()*h;if(Math.hypot(x-cx,y-cy)<R0*1.6)continue;g.fillStyle=rnd()<.5?"rgba(80,170,255,.55)":"rgba(40,120,230,.45)";
+  const bw=(6+rnd()*22)*d,bh=(3+rnd()*7)*d;g.fillRect(x,y,bw,bh);}
+ g.strokeStyle="rgba(120,200,255,.55)";for(let k=0;k<6;k++){g.lineWidth=(k%2?1:2)*d;g.setLineDash(k%2?[4*d,6*d]:[]);g.beginPath();g.arc(cx,cy,R0*(.62+k*.075),0,7);g.stroke();}
+ g.setLineDash([]);staticLayer=off;}
+function startCirc(){genCirc();pulses=[];const tick=now=>{cRaf=requestAnimationFrame(tick);
+  if(!reduced&&pulses.length<26&&Math.random()<.35)pulses.push({t:traces[(Math.random()*traces.length)|0],t0:now,ms:1200+Math.random()*1600});
+  cg.globalCompositeOperation="source-over";cg.drawImage(staticLayer,0,0);cg.globalCompositeOperation="lighter";
+  const d=Math.min(devicePixelRatio,2);
+  pulses=pulses.filter(p=>{const k=(now-p.t0)/p.ms;if(k>=1)return false;const pts=p.t;let tot=0;const seg=[];
+   for(let i=1;i<pts.length;i++){const l=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);seg.push(l);tot+=l;}
+   let s=k*tot,i=0;while(i<seg.length-1&&s>seg[i]){s-=seg[i];i++;}const f=Math.min(1,s/seg[i]);
+   const x=pts[i][0]+(pts[i+1][0]-pts[i][0])*f,y=pts[i][1]+(pts[i+1][1]-pts[i][1])*f;
+   cg.fillStyle="#cdeeff";cg.beginPath();cg.arc(x,y,3.5*d,0,7);cg.fill();return true;});
+ };cRaf=requestAnimationFrame(tick);}
+function stopCirc(){cancelAnimationFrame(cRaf);cRaf=0;}
+addEventListener("resize",()=>{if(sect.classList.contains("on"))genCirc();});
+}
+
+</script>
+<script type="module">
+// no intro: once everything is loaded the eyelid opens straight onto the board, coming out of the main chip
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+window.__ready.then(()=>window.__open()).then(()=>showBoard(!reduced),()=>{window.__open();showBoard(false);});
+</script>
+</body>
+</html>
